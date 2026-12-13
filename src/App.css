@@ -1,0 +1,306 @@
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  color-scheme: light dark;
+  -webkit-font-smoothing: antialiased;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+/* ---------- Mirror popup (transparent, frameless window) ---------- */
+
+body.is-mirror {
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Full-window layer: handles click/drag and fades everything in once the camera is ready. */
+.stage {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+  touch-action: none;
+}
+
+.stage.is-visible {
+  opacity: 1;
+}
+
+.mirror {
+  /* Inset so the drop shadow fits inside the window. */
+  position: absolute;
+  inset: 14px;
+  z-index: 1;
+  overflow: hidden;
+  background: #000;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  transform: scale(0.96);
+  transition: transform 160ms ease-out;
+  cursor: pointer; /* normal popup: click closes */
+}
+
+.stage.is-visible .mirror {
+  transform: scale(1);
+}
+
+/* ---------- Adjust-position mode ---------- */
+
+.stage.is-adjusting,
+.stage.is-adjusting .mirror {
+  cursor: move;
+}
+
+.stage.is-adjusting:active,
+.stage.is-adjusting:active .mirror {
+  cursor: grabbing;
+}
+
+/* Thick dashed selection frame around the whole window (the bounds that get saved). */
+.adjust-frame {
+  position: absolute;
+  inset: 3px;
+  z-index: 0;
+  border: 3px dashed #0d99ff;
+  border-radius: 6px;
+  background: rgba(13, 153, 255, 0.12);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.6),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+  pointer-events: none;
+}
+
+/* Label lives outside the (possibly circular) mirror so it is never clipped. */
+.adjust-label {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  z-index: 2;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: calc(100% - 28px);
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: #0d99ff;
+  color: #fff;
+  text-align: center;
+  line-height: 1.25;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.adjust-label strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.adjust-label span {
+  font-size: 11px;
+  opacity: 0.92;
+}
+
+.mirror--rounded {
+  border-radius: 16px;
+}
+
+.mirror--circle {
+  border-radius: 50%;
+}
+
+.mirror__video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1); /* mirror image */
+  display: block;
+}
+
+.guide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 2;
+  stroke-dasharray: 7 5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.7));
+}
+
+.guide * {
+  vector-effect: non-scaling-stroke;
+}
+
+.guide__level {
+  stroke: rgba(255, 255, 255, 0.45);
+  stroke-dasharray: 3 6;
+}
+
+/* ---------- Settings window ---------- */
+
+body.is-settings {
+  background: Canvas;
+  color: CanvasText;
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+}
+
+.settings h1 {
+  font-size: 17px;
+  margin: 0 0 2px;
+}
+
+.settings fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+.settings legend {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.range input {
+  width: 80px;
+}
+
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.slider input {
+  flex: 1;
+}
+
+.slider[aria-disabled="true"] {
+  opacity: 0.45;
+}
+
+.hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: color-mix(in srgb, CanvasText 60%, transparent);
+}
+
+.settings button.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #2f6fde;
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+.settings select {
+  width: 100%;
+}
+
+.choices {
+  display: flex;
+  gap: 16px;
+}
+
+.choices label,
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings input[type="number"],
+.settings select,
+.settings button {
+  font: inherit;
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, CanvasText 25%, transparent);
+  background: Canvas;
+  color: CanvasText;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.status {
+  flex: 1;
+  color: color-mix(in srgb, CanvasText 60%, transparent);
+}
+
+.settings button {
+  cursor: pointer;
+  transition:
+    transform 80ms ease-out,
+    filter 120ms ease-out,
+    background-color 160ms ease-out,
+    border-color 160ms ease-out;
+}
+
+.settings button:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+.settings button.primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+/* Pressed feedback */
+.settings button:active:not(:disabled) {
+  transform: scale(0.95);
+  filter: brightness(0.82);
+}
+
+.settings button:focus-visible {
+  outline: 2px solid #2f6fde;
+  outline-offset: 2px;
+}
+
+.settings button:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.settings button.primary.is-saved {
+  background: #1f9d55;
+  border-color: #1f9d55;
+}
+
+.settings button.link:active:not(:disabled) {
+  transform: none;
+}
+
+.settings button.primary {
+  background: #2f6fde;
+  border-color: #2f6fde;
+  color: #fff;
+}

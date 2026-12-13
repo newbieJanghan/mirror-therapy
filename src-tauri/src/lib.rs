@@ -1,0 +1,319 @@
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    AppHandle, Emitter, Manager, State, WindowEvent, Wry,
+};
+
+/// Randomized trigger timer. Lives in Rust (not in the hidden webview) because
+/// WebKit/WebView2 may throttle JS timers in hidden windows.
+struct Scheduler {
+    state: Mutex<SchedState>,
+    cv: Condvar,
+}
+
+struct SchedState {
+    paused: bool,
+    min: Duration,
+    max: Duration,
+    deadline: Option<Instant>,
+}
+
+impl Scheduler {
+    fn new() -> Self {
+        Self {
+            state: Mutex::new(SchedState {
+                paused: false,
+                min: Duration::from_secs(15 * 60),
+                max: Duration::from_secs(45 * 60),
+                deadline: None,
+            }),
+            cv: Condvar::new(),
+        }
+    }
+
+    /// Pick the next random deadline (or clear it while paused) and wake the timer thread.
+    fn reschedule(&self, st: &mut SchedState) {
+        st.deadline = if st.paused {
+            None
+        } else {
+            let (lo, hi) = (st.min.as_millis() as u64, st.max.as_millis() as u64);
+            let ms = if hi > lo { fastrand::u64(lo..=hi) } else { lo };
+            Some(Instant::now() + Duration::from_millis(ms))
+        };
+        self.cv.notify_all();
+    }
+
+    fn run(self: Arc<Self>, app: AppHandle) {
+        let mut st = self.state.lock().unwrap();
+        self.reschedule(&mut st);
+        loop {
+            match st.deadline {
+                None => st = self.cv.wait(st).unwrap(),
+                Some(deadline) => {
+                    let now = Instant::now();
+                    if now >= deadline {
+                        self.reschedule(&mut st);
+                        let _ = app.emit_to("main", "trigger-mirror", ());
+                    } else {
+                        st = self.cv.wait_timeout(st, deadline - now).unwrap().0;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Called by the frontend on startup and whenever settings change.
+#[tauri::command]
+fn update_schedule(scheduler: State<'_, Arc<Scheduler>>, min_minutes: f64, max_minutes: f64) {
+    let min = min_minutes.max(0.1);
+    let max = max_minutes.max(min);
+    let mut st = scheduler.state.lock().unwrap();
+    st.min = Duration::from_secs_f64(min * 60.0);
+    st.max = Duration::from_secs_f64(max * 60.0);
+    scheduler.reschedule(&mut st);
+}
+
+/// macOS full-screen support.
+///
+/// Since Ventura, only a *non-activating NSPanel* may appear over another app's
+/// native full-screen Space; `alwaysOnTop` + `visibleOnAllWorkspaces` on a plain
+/// NSWindow is not enough. Tauri creates a plain window (tao's `TaoWindow`), so at
+/// startup we swap its class to `MirrorPanel`, a runtime subclass of NSPanel (the
+/// same trick as the `tauri-nspanel` crate). The panel decides key-ness from
+/// `PANEL_FOCUSABLE`, because tao's own `focusable` override lives on the old class.
+#[cfg(target_os = "macos")]
+mod overlay {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::OnceLock;
+
+    use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
+    use objc2::{sel, ClassType};
+    use objc2_app_kit::{NSPanel, NSWindow, NSWindowCollectionBehavior as B, NSWindowStyleMask};
+
+    static PANEL_FOCUSABLE: AtomicBool = AtomicBool::new(false);
+
+    unsafe extern "C-unwind" fn can_become_key(_this: &AnyObject, _cmd: Sel) -> Bool {
+        Bool::new(PANEL_FOCUSABLE.load(Ordering::Relaxed))
+    }
+    unsafe extern "C-unwind" fn can_become_main(_this: &AnyObject, _cmd: Sel) -> Bool {
+        Bool::NO
+    }
+
+    struct ClassRef(&'static AnyClass);
+    unsafe impl Send for ClassRef {}
+    unsafe impl Sync for ClassRef {}
+
+    fn panel_class() -> &'static AnyClass {
+        static CLS: OnceLock<ClassRef> = OnceLock::new();
+        CLS.get_or_init(|| {
+            let mut b = ClassBuilder::new(c"MirrorPanel", NSPanel::class())
+                .expect("MirrorPanel class already registered");
+            unsafe {
+                b.add_method(
+                    sel!(canBecomeKeyWindow),
+                    can_become_key as unsafe extern "C-unwind" fn(_, _) -> _,
+                );
+                b.add_method(
+                    sel!(canBecomeMainWindow),
+                    can_become_main as unsafe extern "C-unwind" fn(_, _) -> _,
+                );
+            }
+            ClassRef(b.register())
+        })
+        .0
+    }
+
+    fn with_ns_window(window: &tauri::WebviewWindow, f: impl FnOnce(&NSWindow) + Send + 'static) {
+        let Ok(ptr) = window.ns_window() else { return };
+        let ptr = ptr as usize;
+        let _ = window.run_on_main_thread(move || {
+            // SAFETY: Tauri's live NSWindow (never deallocated), used on the main thread.
+            f(unsafe { &*(ptr as *const NSWindow) })
+        });
+    }
+
+    /// One-time: turn the mirror window into a non-activating panel.
+    pub fn make_panel(window: &tauri::WebviewWindow) {
+        with_ns_window(window, |ns| unsafe {
+            let obj = ns as *const NSWindow as *mut AnyObject;
+            let current = (*obj).class();
+            let panel = panel_class();
+            if current.name() != c"MirrorPanel" {
+                // Never swap to a class with a bigger instance than was allocated.
+                if panel.instance_size() > current.instance_size() {
+                    eprintln!("[mirror] NSPanel larger than {:?}; full-screen overlay disabled", current.name());
+                    return;
+                }
+                objc2::ffi::object_setClass(obj, panel);
+            }
+            ns.setStyleMask(ns.styleMask() | NSWindowStyleMask::NonactivatingPanel);
+            ns.setHidesOnDeactivate(false);
+        });
+        pin(window);
+    }
+
+    /// Every show: join all Spaces incl. full-screen ones, sit above full-screen apps.
+    pub fn pin(window: &tauri::WebviewWindow) {
+        with_ns_window(window, |ns| {
+            ns.setCollectionBehavior(
+                B::CanJoinAllSpaces | B::FullScreenAuxiliary | B::Stationary | B::IgnoresCycle,
+            );
+            ns.setLevel(25); // NSStatusWindowLevel
+        });
+    }
+
+    pub fn set_focusable(focusable: bool) {
+        PANEL_FOCUSABLE.store(focusable, Ordering::Relaxed);
+    }
+}
+
+#[tauri::command]
+fn pin_mirror(app: AppHandle) {
+    #[cfg(target_os = "macos")]
+    if let Some(window) = app.get_webview_window("main") {
+        overlay::pin(&window);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
+/// Adjust mode needs keyboard/cursor focus; normal popups must never take it.
+#[tauri::command]
+fn set_mirror_focusable(app: AppHandle, focusable: bool) {
+    #[cfg(target_os = "macos")]
+    overlay::set_focusable(focusable);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_focusable(focusable);
+    }
+}
+
+/// Tray menu items + current UI language ("en" | "ko"), relabelled by `set_language`.
+struct Tray {
+    lang: Mutex<String>,
+    trigger: MenuItem<Wry>,
+    pause: MenuItem<Wry>,
+    settings: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
+
+fn pause_label(lang: &str, paused: bool) -> &'static str {
+    match (lang, paused) {
+        ("ko", false) => "일시정지",
+        ("ko", true) => "다시 시작",
+        (_, false) => "Pause",
+        (_, true) => "Resume",
+    }
+}
+
+impl Tray {
+    fn relabel(&self, paused: bool) {
+        let lang = self.lang.lock().unwrap().clone();
+        let ko = lang == "ko";
+        let _ = self.trigger.set_text(if ko { "지금 거울 보기" } else { "Trigger Now" });
+        let _ = self.pause.set_text(pause_label(&lang, paused));
+        let _ = self.settings.set_text(if ko { "설정…" } else { "Settings…" });
+        let _ = self.quit.set_text(if ko { "종료" } else { "Quit" });
+    }
+}
+
+/// Called by the mirror window on startup and when the language setting changes.
+#[tauri::command]
+fn set_language(tray: State<'_, Tray>, scheduler: State<'_, Arc<Scheduler>>, lang: String) {
+    *tray.lang.lock().unwrap() = if lang == "ko" { "ko".into() } else { "en".into() };
+    let paused = scheduler.state.lock().unwrap().paused;
+    tray.relabel(paused);
+}
+
+fn show_settings(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("settings") {
+        let _ = window.center();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let scheduler = Arc::new(Scheduler::new());
+
+    tauri::Builder::default()
+        .manage(scheduler.clone())
+        .invoke_handler(tauri::generate_handler![update_schedule, pin_mirror, set_mirror_focusable, set_language])
+        // Closing any window hides it instead of quitting the tray app.
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .setup(move |app| {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            if let Some(window) = app.get_webview_window("main") {
+                overlay::make_panel(&window);
+            }
+
+            let trigger_i = MenuItem::with_id(app, "trigger", "Trigger Now", true, None::<&str>)?;
+            let pause_i = MenuItem::with_id(app, "pause", "Pause", true, None::<&str>)?;
+            let settings_i = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
+            let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&trigger_i, &pause_i, &settings_i, &quit_i])?;
+
+            let tray_scheduler = scheduler.clone();
+            let builder = TrayIconBuilder::with_id("main-tray");
+            // macOS menu bar: monochrome template image (auto light/dark).
+            // Elsewhere: the full-color app icon.
+            #[cfg(target_os = "macos")]
+            let builder = builder
+                .icon_templated(tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?);
+            #[cfg(not(target_os = "macos"))]
+            let builder = builder.icon(app.default_window_icon().unwrap().clone());
+
+            builder
+                .tooltip("Mirror")
+                .menu(&menu)
+                .show_menu_on_left_click(true)
+                .on_menu_event(move |app, event| match event.id.as_ref() {
+                    "trigger" => {
+                        // Restart the random countdown so the next popup isn't right after this one.
+                        let mut st = tray_scheduler.state.lock().unwrap();
+                        tray_scheduler.reschedule(&mut st);
+                        drop(st);
+                        let _ = app.emit_to("main", "trigger-mirror", ());
+                    }
+                    "pause" => {
+                        let mut st = tray_scheduler.state.lock().unwrap();
+                        st.paused = !st.paused;
+                        let paused = st.paused;
+                        tray_scheduler.reschedule(&mut st);
+                        drop(st);
+                        app.state::<Tray>().relabel(paused);
+                        let _ = app.emit_to("main", "paused-changed", paused);
+                    }
+                    "settings" => show_settings(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .build(app)?;
+
+            app.manage(Tray {
+                lang: Mutex::new("en".into()),
+                trigger: trigger_i,
+                pause: pause_i,
+                settings: settings_i,
+                quit: quit_i,
+            });
+
+            let handle = app.handle().clone();
+            let sched = scheduler.clone();
+            std::thread::spawn(move || sched.run(handle));
+
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
