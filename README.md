@@ -13,6 +13,8 @@ Tray menu: **Trigger Now**, **Pause / Resume**, **Settings…**, **Quit**.
 
 ## Install (macOS)
 
+Requires macOS 13 (Ventura) or later.
+
 Download the `.dmg` from [Releases](https://github.com/newbieJanghan/mirror-therapy/releases). It is a universal build (Intel + Apple Silicon), ad-hoc signed but not notarized.
 
 1. Open the `.dmg` and drag `Mirror.app` into `/Applications`.
