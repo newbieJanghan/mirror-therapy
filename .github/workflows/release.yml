@@ -1,0 +1,42 @@
+# Push a tag vX.Y.Z → build the universal dmg → attach it to a *draft* GitHub Release.
+# Review the draft on GitHub, then publish it by hand.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check that the tag matches the app version
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "tag $GITHUB_REF_NAME does not match version $version" >&2
+            exit 1
+          fi
+
+      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: npm ci
+      - run: scripts/release.sh
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd src-tauri/target/universal-apple-darwin/release/bundle/dmg
+          shasum -a 256 ./*.dmg > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" ./*.dmg SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes \
+            --title "Mirror $GITHUB_REF_NAME"

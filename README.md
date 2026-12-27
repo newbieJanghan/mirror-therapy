@@ -7,11 +7,13 @@ A tiny menu-bar / tray app that pops up a webcam "mirror" at random moments so y
 - Close it by hovering or clicking. Drag it to remember a spot (per monitor), or let it pick a random spot on the monitor with your mouse.
 - Shows over full-screen apps without stealing keyboard focus.
 
+- Video is only shown on screen. It is never recorded, saved or sent anywhere.
+
 Tray menu: **Trigger Now**, **Pause / Resume**, **Settings…**, **Quit**.
 
-## Install on another Mac
+## Install (macOS)
 
-The `.dmg` is a universal build (Intel + Apple Silicon), ad-hoc signed but not notarized.
+Download the `.dmg` from [Releases](https://github.com/newbieJanghan/mirror-therapy/releases). It is a universal build (Intel + Apple Silicon), ad-hoc signed but not notarized.
 
 1. Open the `.dmg` and drag `Mirror.app` into `/Applications`.
 2. macOS blocks the first launch ("unidentified developer"). On macOS 14 or earlier, right-click the app → **Open** → **Open**. On macOS 15+, try to open it once, then go to System Settings → Privacy & Security → **Open Anyway**. Or run:
@@ -37,3 +39,7 @@ npm run tauri icon src-tauri/icons/source/app-icon.png
 ```
 
 The macOS menu-bar icon is `src-tauri/icons/tray.png` (black on transparent, used as a template image).
+
+## License
+
+[MIT](LICENSE)
