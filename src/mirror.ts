@@ -113,7 +113,7 @@ export class MirrorController {
       if (opts.adjust && this.phase === "visible") {
         this.adjust = true;
         this.settings = settings;
-        await this.takeFocus();
+        if (!(await this.takeFocus(this.runId))) return; // dismissed meanwhile
         this.armTimers();
         this.onPhase(this.phase, true);
       }
@@ -144,8 +144,8 @@ export class MirrorController {
       if (stale()) return; // dismissed while warming up (dismiss() stopped this.stream)
 
       await this.win.setIgnoreCursorEvents(false);
-      if (this.adjust) await this.takeFocus();
       if (stale()) return;
+      if (this.adjust && !(await this.takeFocus(id))) return;
       this.setPhase("visible");
       this.armTimers();
     } catch (err) {
@@ -193,14 +193,28 @@ export class MirrorController {
   /**
    * macOS only shows CSS cursors (move/grabbing) in a focused window, so adjust mode
    * temporarily makes the popup focusable. The user asked for it, so taking focus is fine.
+   *
+   * Returns false if popup `id` was dismissed meanwhile. Focusable is then switched off again,
+   * because our "true" may have landed after dismiss()'s "false".
    */
-  private async takeFocus() {
+  private async takeFocus(id: number): Promise<boolean> {
     try {
       await invoke("set_mirror_focusable", { focusable: true });
-      await this.win.setFocus();
+      if (this.runId === id) await this.win.setFocus();
     } catch (err) {
       console.warn("[mirror] could not focus for adjust mode:", err);
     }
+    if (this.runId === id) return true;
+    if (!this.adjust) {
+      // (a newer adjust-mode popup still needs it)
+      try {
+        await invoke("set_mirror_focusable", { focusable: false });
+      } catch (err) {
+        console.error("[mirror] could not reset focusable:", err);
+      }
+    }
+    await this.hideIfIdle();
+    return false;
   }
 
   // ---------- click vs. drag ----------
@@ -249,7 +263,12 @@ export class MirrorController {
     this.drag = null;
     cancelAnimationFrame(d.frame);
     if (!d.moved) {
-      if (!cancelled) await this.dismiss(); // plain click
+      if (!cancelled) {
+        await this.dismiss(); // plain click
+      } else if (this.phase === "visible") {
+        this.hoverArmed = false; // cursor is on the mirror right now
+        this.armTimers(); // the hover watch stops while a pointer is down
+      }
       return;
     }
     if (d.target) await this.win.setPosition(new PhysicalPosition(d.target.x, d.target.y));
