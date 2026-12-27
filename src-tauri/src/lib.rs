@@ -85,6 +85,10 @@ fn update_schedule(scheduler: State<'_, Arc<Scheduler>>, min_minutes: f64, max_m
 /// startup we swap its class to `MirrorPanel`, a runtime subclass of NSPanel (the
 /// same trick as the `tauri-nspanel` crate). The panel decides key-ness from
 /// `PANEL_FOCUSABLE`, because tao's own `focusable` override lives on the old class.
+///
+/// The settings window becomes a plain NSPanel for the same reason: it can then open over a
+/// full-screen app and take keyboard input without activating Mirror, which would make macOS
+/// switch to another Space.
 #[cfg(target_os = "macos")]
 mod overlay {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -136,13 +140,12 @@ mod overlay {
         });
     }
 
-    /// One-time: turn the mirror window into a non-activating panel.
-    pub fn make_panel(window: &tauri::WebviewWindow) {
-        with_ns_window(window, |ns| unsafe {
+    /// Swap a Tauri window's class to `panel` (NSPanel or a subclass) and make it non-activating.
+    fn become_panel(ns: &NSWindow, panel: &'static AnyClass) {
+        unsafe {
             let obj = ns as *const NSWindow as *mut AnyObject;
             let current = (*obj).class();
-            let panel = panel_class();
-            if current.name() != c"MirrorPanel" {
+            if current.name() != panel.name() {
                 // Never swap to a class with a bigger instance than was allocated.
                 if panel.instance_size() > current.instance_size() {
                     eprintln!("[mirror] NSPanel larger than {:?}; full-screen overlay disabled", current.name());
@@ -152,8 +155,23 @@ mod overlay {
             }
             ns.setStyleMask(ns.styleMask() | NSWindowStyleMask::NonactivatingPanel);
             ns.setHidesOnDeactivate(false);
-        });
+        }
+    }
+
+    /// One-time: turn the mirror window into a non-activating panel.
+    pub fn make_panel(window: &tauri::WebviewWindow) {
+        with_ns_window(window, |ns| become_panel(ns, panel_class()));
         pin(window);
+    }
+
+    /// One-time: let the settings window open in the current Space, full-screen ones included,
+    /// floating above other apps but below the mirror.
+    pub fn make_settings_panel(window: &tauri::WebviewWindow) {
+        with_ns_window(window, |ns| {
+            become_panel(ns, NSPanel::class());
+            ns.setCollectionBehavior(B::MoveToActiveSpace | B::FullScreenAuxiliary);
+            ns.setLevel(3); // NSFloatingWindowLevel
+        });
     }
 
     /// Every show: join all Spaces incl. full-screen ones, sit above full-screen apps.
@@ -231,7 +249,10 @@ fn set_language(tray: State<'_, Tray>, scheduler: State<'_, Arc<Scheduler>>, lan
 fn show_settings(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("settings") {
         let _ = window.center();
+        // macOS: show() already gives the panel keyboard focus. set_focus() would also activate
+        // the app, and that switches away from a full-screen Space.
         let _ = window.show();
+        #[cfg(not(target_os = "macos"))]
         let _ = window.set_focus();
     }
 }
@@ -256,6 +277,9 @@ pub fn run() {
                 app.set_activation_policy(tauri::ActivationPolicy::Accessory);
                 if let Some(window) = app.get_webview_window("main") {
                     overlay::make_panel(&window);
+                }
+                if let Some(window) = app.get_webview_window("settings") {
+                    overlay::make_settings_panel(&window);
                 }
             }
 
