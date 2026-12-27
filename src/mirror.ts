@@ -86,6 +86,14 @@ export class MirrorController {
   /** null = not yet known; false = cursor started inside, wait for it to leave first. */
   private hoverArmed: boolean | null = null;
   private drag: DragState | null = null;
+  /**
+   * Bumped by every run() and dismiss(). An async step that resumes with a different id
+   * belongs to a popup that was dismissed meanwhile and must back out (e.g. stop a camera
+   * stream that only arrived after the dismiss).
+   */
+  private runId = 0;
+  /** Bumped by clearTimers() so an in-flight hover tick can't start a second poll loop. */
+  private hoverGen = 0;
   private readonly win = getCurrentWindow();
 
   constructor(
@@ -111,31 +119,54 @@ export class MirrorController {
       }
       return;
     }
+    const id = ++this.runId;
+    const stale = () => this.runId !== id;
     this.adjust = Boolean(opts.adjust);
     this.settings = settings;
     this.setPhase("warming");
     try {
       await this.placeWindow(settings);
+      if (stale()) return; // dismissed before the window was shown: nothing to undo
       await this.win.setIgnoreCursorEvents(true);
       await invoke("pin_mirror"); // float over full-screen Spaces (macOS)
       await this.win.show();
+      if (stale()) return void this.hideIfIdle(); // dismiss() hid it before our show()
 
-      this.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      this.video.srcObject = this.stream;
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      if (stale()) {
+        // dismiss() ran while the camera was starting: it had no stream to stop yet.
+        stream.getTracks().forEach((t) => t.stop());
+        return void this.hideIfIdle();
+      }
+      this.stream = stream;
+      this.video.srcObject = stream;
       await waitForFirstFrame(this.video);
-      if (this.phase !== "warming") return; // dismissed while warming up
+      if (stale()) return; // dismissed while warming up (dismiss() stopped this.stream)
 
       await this.win.setIgnoreCursorEvents(false);
       if (this.adjust) await this.takeFocus();
+      if (stale()) return;
       this.setPhase("visible");
       this.armTimers();
     } catch (err) {
+      if (stale()) return; // failure of a popup that is already gone; don't touch the new one
       console.error("[mirror] popup failed:", err);
       await this.dismiss();
     }
   }
 
+  /** A stale run's show() may land after dismiss()'s hide(); hide again unless a new run took over. */
+  private async hideIfIdle() {
+    if (this.phase !== "idle") return;
+    try {
+      await this.win.hide();
+    } catch (err) {
+      console.error("[mirror] hide failed:", err);
+    }
+  }
+
   async dismiss(): Promise<void> {
+    this.runId++;
     this.clearTimers();
     if (this.drag) cancelAnimationFrame(this.drag.frame);
     this.drag = null;
@@ -211,13 +242,14 @@ export class MirrorController {
     }
   }
 
-  async pointerUp(e: PointerEvent) {
+  /** `cancelled` (pointercancel): the OS took the pointer away; that is not a click. */
+  async pointerUp(e: PointerEvent, cancelled = false) {
     const d = this.drag;
     if (!d || e.pointerId !== d.pointerId) return;
     this.drag = null;
     cancelAnimationFrame(d.frame);
     if (!d.moved) {
-      await this.dismiss(); // plain click
+      if (!cancelled) await this.dismiss(); // plain click
       return;
     }
     if (d.target) await this.win.setPosition(new PhysicalPosition(d.target.x, d.target.y));
@@ -263,6 +295,7 @@ export class MirrorController {
   private clearTimers() {
     window.clearTimeout(this.dismissTimer);
     window.clearTimeout(this.hoverTimer);
+    this.hoverGen++;
   }
 
   /**
@@ -271,12 +304,15 @@ export class MirrorController {
    * only dismiss after it has left once and comes back.
    */
   private startHoverWatch() {
+    const gen = this.hoverGen;
     const tick = async () => {
+      if (gen !== this.hoverGen) return;
       if (this.phase !== "visible" || this.adjust || this.drag) return;
       const content = this.contentRect();
       if (!content) return;
       try {
         const c = await cursorPosition();
+        if (gen !== this.hoverGen) return; // timers were cleared/re-armed while awaiting
         const inside = contains(content, c.x, c.y);
         if (this.hoverArmed === null) this.hoverArmed = !inside;
         else if (!inside) this.hoverArmed = true;
@@ -350,26 +386,28 @@ export class MirrorController {
 /** Resolve once the video has actually painted a frame (not just received metadata). */
 function waitForFirstFrame(video: HTMLVideoElement): Promise<void> {
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (err?: unknown) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      video.removeEventListener("loadeddata", afterData);
+      if (err) reject(err);
+      else resolve();
+    };
     const timeout = window.setTimeout(
-      () => reject(new Error("camera did not produce a frame in time")),
+      () => finish(new Error("camera did not produce a frame in time")),
       FIRST_FRAME_TIMEOUT_MS,
     );
-    const done = () => {
-      window.clearTimeout(timeout);
-      resolve();
-    };
-    const afterData = () => {
+    function afterData() {
       if ("requestVideoFrameCallback" in video) {
-        video.requestVideoFrameCallback(() => done());
+        video.requestVideoFrameCallback(() => finish());
       } else {
-        requestAnimationFrame(() => requestAnimationFrame(done));
+        requestAnimationFrame(() => requestAnimationFrame(() => finish()));
       }
-    };
+    }
     if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) afterData();
     else video.addEventListener("loadeddata", afterData, { once: true });
-    video.play().catch((err) => {
-      window.clearTimeout(timeout);
-      reject(err);
-    });
+    video.play().catch((err) => finish(err ?? new Error("video.play() failed")));
   });
 }

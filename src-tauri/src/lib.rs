@@ -252,9 +252,11 @@ pub fn run() {
         })
         .setup(move |app| {
             #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-            if let Some(window) = app.get_webview_window("main") {
-                overlay::make_panel(&window);
+            {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                if let Some(window) = app.get_webview_window("main") {
+                    overlay::make_panel(&window);
+                }
             }
 
             let trigger_i = MenuItem::with_id(app, "trigger", "Trigger Now", true, None::<&str>)?;
@@ -262,6 +264,14 @@ pub fn run() {
             let settings_i = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
             let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&trigger_i, &pause_i, &settings_i, &quit_i])?;
+            // Managed right away: the mirror webview may call `set_language` before setup ends.
+            app.manage(Tray {
+                lang: Mutex::new("en".into()),
+                trigger: trigger_i,
+                pause: pause_i,
+                settings: settings_i,
+                quit: quit_i,
+            });
 
             let tray_scheduler = scheduler.clone();
             let builder = TrayIconBuilder::with_id("main-tray");
@@ -299,14 +309,6 @@ pub fn run() {
                     _ => {}
                 })
                 .build(app)?;
-
-            app.manage(Tray {
-                lang: Mutex::new("en".into()),
-                trigger: trigger_i,
-                pause: pause_i,
-                settings: settings_i,
-                quit: quit_i,
-            });
 
             let handle = app.handle().clone();
             let sched = scheduler.clone();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -102,7 +102,7 @@ export function MirrorView() {
       }}
       onPointerMove={(e) => controllerRef.current?.pointerMove(e.nativeEvent)}
       onPointerUp={(e) => void controllerRef.current?.pointerUp(e.nativeEvent)}
-      onPointerCancel={(e) => void controllerRef.current?.pointerUp(e.nativeEvent)}
+      onPointerCancel={(e) => void controllerRef.current?.pointerUp(e.nativeEvent, true)}
     >
       <div className={`mirror mirror--${shape}`}>
         <video ref={videoRef} className="mirror__video" autoPlay muted playsInline />
@@ -192,7 +192,7 @@ export function SettingsView() {
     savedTimer.current = window.setTimeout(() => setSaveState("idle"), 1600);
   }
 
-  async function onSubmit(e: FormEvent) {
+  async function onSubmit(e: SubmitEvent) {
     e.preventDefault();
     await save();
   }
