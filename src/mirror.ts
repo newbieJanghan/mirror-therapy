@@ -402,7 +402,13 @@ export class MirrorController {
   }
 }
 
-/** Resolve once the video has actually painted a frame (not just received metadata). */
+/**
+ * Resolve once the video has actually painted a frame (not just received metadata).
+ *
+ * Swiping between macOS Spaces briefly marks the page hidden; WebKit then pauses the video and
+ * a pending play() rejects with AbortError. That is not a camera failure: keep waiting and
+ * play again when the page is visible (the timeout still covers a camera that never delivers).
+ */
 function waitForFirstFrame(video: HTMLVideoElement): Promise<void> {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -411,6 +417,7 @@ function waitForFirstFrame(video: HTMLVideoElement): Promise<void> {
       settled = true;
       window.clearTimeout(timeout);
       video.removeEventListener("loadeddata", afterData);
+      document.removeEventListener("visibilitychange", onVisibility);
       if (err) reject(err);
       else resolve();
     };
@@ -427,6 +434,15 @@ function waitForFirstFrame(video: HTMLVideoElement): Promise<void> {
     }
     if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) afterData();
     else video.addEventListener("loadeddata", afterData, { once: true });
-    video.play().catch((err) => finish(err ?? new Error("video.play() failed")));
+    const play = () =>
+      video.play().catch((err) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        finish(err ?? new Error("video.play() failed"));
+      });
+    function onVisibility() {
+      if (document.visibilityState === "visible") void play();
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    void play();
   });
 }
