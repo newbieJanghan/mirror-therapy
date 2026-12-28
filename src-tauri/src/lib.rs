@@ -320,6 +320,12 @@ fn show_settings(app: &AppHandle) {
     }
 }
 
+/// Called by the settings page on the first launch, once it has rendered.
+#[tauri::command]
+fn open_settings(app: AppHandle) {
+    show_settings(&app);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let scheduler = Arc::new(Scheduler::new());
@@ -332,7 +338,8 @@ pub fn run() {
             shape_mirror,
             reveal_mirror,
             set_mirror_focusable,
-            set_language
+            set_language,
+            open_settings
         ])
         // Closing any window hides it instead of quitting the tray app.
         .on_window_event(|window, event| {
