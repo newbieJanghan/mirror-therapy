@@ -13,14 +13,23 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "macos-private-api", "image-png"] }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
 fastrand = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSWindow", "NSPanel", "NSResponder"] }
+objc2-app-kit = { version = "0.3", features = [
+    "NSAnimation", "NSAnimationContext", "NSColor", "NSPanel", "NSResponder", "NSView", "NSWindow",
+    "objc2-quartz-core",
+] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer"] }
+
+# Copies without macOS private API, for the App Store. See vendor/README.md.
+[patch.crates-io]
+wry = { path = "vendor/wry" }
+tao = { path = "vendor/tao" }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

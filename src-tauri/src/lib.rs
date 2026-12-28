@@ -96,7 +96,10 @@ mod overlay {
 
     use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
     use objc2::{sel, ClassType};
-    use objc2_app_kit::{NSPanel, NSWindow, NSWindowCollectionBehavior as B, NSWindowStyleMask};
+    use objc2_app_kit::{
+        NSAnimatablePropertyContainer, NSAnimationContext, NSColor, NSPanel, NSWindow,
+        NSWindowCollectionBehavior as B, NSWindowStyleMask,
+    };
 
     static PANEL_FOCUSABLE: AtomicBool = AtomicBool::new(false);
 
@@ -160,7 +163,13 @@ mod overlay {
 
     /// One-time: turn the mirror window into a non-activating panel.
     pub fn make_panel(window: &tauri::WebviewWindow) {
-        with_ns_window(window, |ns| become_panel(ns, panel_class()));
+        with_ns_window(window, |ns| {
+            become_panel(ns, panel_class());
+            // Only the rounded content (see `set_shape`) is drawn; the shadow follows its outline.
+            ns.setOpaque(false);
+            ns.setBackgroundColor(Some(&NSColor::clearColor()));
+            ns.setHasShadow(true);
+        });
         pin(window);
     }
 
@@ -174,13 +183,45 @@ mod overlay {
         });
     }
 
-    /// Every show: join all Spaces incl. full-screen ones, sit above full-screen apps.
+    /// Clip the (opaque) webview to a rounded rect or circle. A transparent webview would need the
+    /// private `drawsBackground` key, which the App Store does not allow.
+    pub fn set_shape(window: &tauri::WebviewWindow, radius: f64) {
+        with_ns_window(window, move |ns| {
+            let Some(view) = ns.contentView() else { return };
+            view.setWantsLayer(true);
+            if let Some(layer) = view.layer() {
+                layer.setCornerRadius(radius);
+                layer.setMasksToBounds(true);
+            }
+            ns.invalidateShadow();
+        });
+    }
+
+    fn fade_to(ns: &NSWindow, alpha: f64, seconds: f64) {
+        NSAnimationContext::beginGrouping();
+        NSAnimationContext::currentContext().setDuration(seconds);
+        ns.animator().setAlphaValue(alpha);
+        NSAnimationContext::endGrouping();
+    }
+
+    /// The first camera frame is painted: fade the window in.
+    pub fn reveal(window: &tauri::WebviewWindow) {
+        with_ns_window(window, |ns| {
+            ns.invalidateShadow();
+            fade_to(ns, 1.0, 0.16);
+        });
+    }
+
+    /// Every show: join all Spaces incl. full-screen ones, sit above full-screen apps, and stay
+    /// invisible until `reveal` (WebKit keeps running the page at alpha 0, unlike a hidden window).
     pub fn pin(window: &tauri::WebviewWindow) {
         with_ns_window(window, |ns| {
             ns.setCollectionBehavior(
                 B::CanJoinAllSpaces | B::FullScreenAuxiliary | B::Stationary | B::IgnoresCycle,
             );
             ns.setLevel(25); // NSStatusWindowLevel
+            fade_to(ns, 0.0, 0.0); // also cancels a fade-in that is still running
+            ns.setAlphaValue(0.0);
         });
     }
 
@@ -194,6 +235,28 @@ fn pin_mirror(app: AppHandle) {
     #[cfg(target_os = "macos")]
     if let Some(window) = app.get_webview_window("main") {
         overlay::pin(&window);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
+/// macOS: round the mirror window's corners (`radius` in logical px). Elsewhere CSS does it.
+#[tauri::command]
+fn shape_mirror(app: AppHandle, radius: f64) {
+    #[cfg(target_os = "macos")]
+    if let Some(window) = app.get_webview_window("main") {
+        overlay::set_shape(&window, radius);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, radius);
+}
+
+/// macOS: fade the mirror window in once the camera delivers. Elsewhere CSS does it.
+#[tauri::command]
+fn reveal_mirror(app: AppHandle) {
+    #[cfg(target_os = "macos")]
+    if let Some(window) = app.get_webview_window("main") {
+        overlay::reveal(&window);
     }
     #[cfg(not(target_os = "macos"))]
     let _ = app;
@@ -263,7 +326,14 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(scheduler.clone())
-        .invoke_handler(tauri::generate_handler![update_schedule, pin_mirror, set_mirror_focusable, set_language])
+        .invoke_handler(tauri::generate_handler![
+            update_schedule,
+            pin_mirror,
+            shape_mirror,
+            reveal_mirror,
+            set_mirror_focusable,
+            set_language
+        ])
         // Closing any window hides it instead of quitting the tray app.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -308,7 +378,7 @@ pub fn run() {
             let builder = builder.icon(app.default_window_icon().unwrap().clone());
 
             builder
-                .tooltip("Mirror")
+                .tooltip("Mirror Therapy")
                 .menu(&menu)
                 .show_menu_on_left_click(true)
                 .on_menu_event(move |app, event| match event.id.as_ref() {

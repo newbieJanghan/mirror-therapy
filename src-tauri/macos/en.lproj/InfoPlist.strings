@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "Mirror Therapy";
+"CFBundleName" = "Mirror Therapy";
+"NSCameraUsageDescription" = "Used to briefly show your webcam feed so you can check and correct your posture. Video is never saved or sent.";

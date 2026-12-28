@@ -8,12 +8,16 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { keyOfMonitorAt, resolveTargetMonitor } from "./monitors";
 import { rememberPosition, savedPositionFor } from "./positions";
+import { NATIVE_SHAPE } from "./platform";
 import { randomBetween, resolveSize, type Settings } from "./settings";
 
 /** Logical gap kept between the popup and the work-area edges. */
 const EDGE_MARGIN = 24;
 /** Logical inset of the visible mirror inside the window (room for the CSS shadow; see App.css). */
-const CONTENT_INSET = 14;
+const CONTENT_INSET = NATIVE_SHAPE ? 0 : 14;
+/** Window corner radii (NATIVE_SHAPE): normal rounded mirror, and the frame in adjust mode. */
+const ROUNDED_RADIUS = 16;
+const ADJUST_RADIUS = 8;
 const FIRST_FRAME_TIMEOUT_MS = 5000;
 /** How often the cursor is checked for hover-dismiss while the mirror is visible. */
 const HOVER_POLL_MS = 80;
@@ -67,7 +71,7 @@ interface DragState {
 /**
  * One popup cycle: camera on → wait for the first real frame → reveal → auto-dismiss → camera off.
  *
- * The OS window is shown (fully transparent and click-through) while the camera warms up,
+ * The OS window is shown (invisible and click-through) while the camera warms up,
  * because WebKit may refuse or freeze capture in a hidden window. The user sees nothing until
  * the first frame has rendered, so no black frame is ever visible.
  *
@@ -114,6 +118,7 @@ export class MirrorController {
         this.adjust = true;
         this.settings = settings;
         if (!(await this.takeFocus(this.runId))) return; // dismissed meanwhile
+        if (this.windowRect) await this.shapeWindow(settings, this.windowRect.w / this.scale);
         this.armTimers();
         this.onPhase(this.phase, true);
       }
@@ -148,6 +153,7 @@ export class MirrorController {
       if (this.adjust && !(await this.takeFocus(id))) return;
       this.setPhase("visible");
       this.armTimers();
+      await invoke("reveal_mirror");
     } catch (err) {
       if (stale()) return; // failure of a popup that is already gone; don't touch the new one
       console.error("[mirror] popup failed:", err);
@@ -362,6 +368,17 @@ export class MirrorController {
 
   // ---------- placement ----------
 
+  /** The window itself is the mirror's outline; in adjust mode it is the frame around it. */
+  private async shapeWindow(settings: Settings, logicalSize: number) {
+    if (!NATIVE_SHAPE) return;
+    const radius = this.adjust
+      ? ADJUST_RADIUS
+      : settings.shape === "circle"
+        ? logicalSize / 2
+        : ROUNDED_RADIUS;
+    await invoke("shape_mirror", { radius });
+  }
+
   /**
    * Size the window for the target monitor, then place it at the remembered spot for that
    * monitor (placement "saved") or at a random spot that avoids the cursor.
@@ -377,6 +394,7 @@ export class MirrorController {
       height: monitor.workArea.size.height / scale,
     });
     await this.win.setSize(new LogicalSize(logicalSize, logicalSize));
+    await this.shapeWindow(settings, logicalSize);
     const px = Math.round(logicalSize * scale);
     const area = freeArea(monitor, px);
 

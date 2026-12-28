@@ -3,6 +3,8 @@
 <plist version="1.0">
 <dict>
     <key>NSCameraUsageDescription</key>
-    <string>Used to briefly show your webcam feed so you can check and correct your posture.</string>
+    <string>Used to briefly show your webcam feed so you can check and correct your posture. Video is never saved or sent.</string>
+    <key>LSHasLocalizedDisplayName</key>
+    <true/>
 </dict>
 </plist>

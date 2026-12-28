@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "거울치료";
+"CFBundleName" = "거울치료";
+"NSCameraUsageDescription" = "자세를 확인하고 바로잡을 수 있도록 웹캠 화면을 잠깐 보여 줍니다. 영상은 저장하거나 전송하지 않습니다.";

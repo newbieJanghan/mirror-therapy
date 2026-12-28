@@ -10,7 +10,7 @@ export const systemLanguage = (): Language =>
   navigator.language.toLowerCase().startsWith("ko") ? "ko" : "en";
 
 const en = {
-  settingsTitle: "Mirror Settings",
+  settingsTitle: "Mirror Therapy Settings",
   language: "Language",
   interval: "Popup interval (minutes)",
   duration: "Display duration (seconds)",
@@ -48,7 +48,7 @@ const en = {
 export type Strings = typeof en;
 
 const ko: Strings = {
-  settingsTitle: "Mirror 설정",
+  settingsTitle: "거울치료 설정",
   language: "언어",
   interval: "표시 간격 (분)",
   duration: "표시 시간 (초)",

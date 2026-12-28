@@ -1,4 +1,4 @@
-# Mirror
+# Mirror Therapy (거울치료)
 
 A tiny menu-bar / tray app that pops up a webcam "mirror" at random moments so you notice and fix your posture.
 
@@ -17,10 +17,10 @@ Requires macOS 13 (Ventura) or later.
 
 Download the `.dmg` from [Releases](https://github.com/newbieJanghan/mirror-therapy/releases). It is a universal build (Intel + Apple Silicon), ad-hoc signed but not notarized.
 
-1. Open the `.dmg` and drag `Mirror.app` into `/Applications`.
+1. Open the `.dmg` and drag `Mirror Therapy.app` into `/Applications`.
 2. macOS blocks the first launch ("unidentified developer"). On macOS 14 or earlier, right-click the app → **Open** → **Open**. On macOS 15+, try to open it once, then go to System Settings → Privacy & Security → **Open Anyway**. Or run:
    ```sh
-   xattr -dr com.apple.quarantine /Applications/Mirror.app
+   xattr -dr com.apple.quarantine "/Applications/Mirror Therapy.app"
    ```
 3. Allow camera access when asked (System Settings → Privacy & Security → Camera).
 

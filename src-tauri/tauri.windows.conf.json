@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Mirror Therapy",
+        "url": "index.html",
+        "width": 300,
+        "height": 300,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "visible": false,
+        "skipTaskbar": true,
+        "resizable": false,
+        "focus": false,
+        "focusable": false,
+        "visibleOnAllWorkspaces": true,
+        "shadow": false,
+        "acceptFirstMouse": true
+      },
+      {
+        "label": "settings",
+        "title": "Mirror Therapy Settings",
+        "url": "index.html",
+        "width": 380,
+        "height": 780,
+        "visible": false,
+        "resizable": false,
+        "center": true,
+        "skipTaskbar": true
+      }
+    ]
+  }
+}

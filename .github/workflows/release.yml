@@ -39,4 +39,4 @@ jobs:
           shasum -a 256 ./*.dmg > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" ./*.dmg SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes \
-            --title "Mirror $GITHUB_REF_NAME"
+            --title "Mirror Therapy $GITHUB_REF_NAME"

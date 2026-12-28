@@ -13,7 +13,7 @@ body,
   height: 100%;
 }
 
-/* ---------- Mirror popup (transparent, frameless window) ---------- */
+/* ---------- Mirror popup (frameless window; transparent except on macOS) ---------- */
 
 body.is-mirror {
   background: transparent;
@@ -52,6 +52,27 @@ body.is-mirror {
   transform: scale(1);
 }
 
+/* macOS: the native window clips, casts the shadow and fades in (see platform.ts). */
+body.is-native-shape {
+  background: #000;
+}
+
+.is-native-shape .stage {
+  opacity: 1;
+  transition: none;
+}
+
+.is-native-shape .stage:not(.is-adjusting) .mirror {
+  inset: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.is-native-shape .mirror {
+  transform: none;
+  transition: none;
+}
+
 /* ---------- Adjust-position mode ---------- */
 
 .stage.is-adjusting,
@@ -76,6 +97,11 @@ body.is-mirror {
     0 0 0 1px rgba(255, 255, 255, 0.6),
     inset 0 0 0 1px rgba(255, 255, 255, 0.6);
   pointer-events: none;
+}
+
+/* No see-through window here: a solid light blue instead of the tint. */
+.is-native-shape .adjust-frame {
+  background: #dcefff;
 }
 
 /* Label lives outside the (possibly circular) mirror so it is never clipped. */

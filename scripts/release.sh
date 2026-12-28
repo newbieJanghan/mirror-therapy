@@ -32,7 +32,7 @@ fi
 VERSION=$(node -p 'require("./package.json").version')
 # Universal (Intel + Apple Silicon), ad-hoc signed ("-" in tauri.conf.json).
 TARGET=universal-apple-darwin
-DMG="src-tauri/target/$TARGET/release/bundle/dmg/Mirror_${VERSION}_universal.dmg"
+DMG="src-tauri/target/$TARGET/release/bundle/dmg/Mirror Therapy_${VERSION}_universal.dmg"
 rustup target list --installed | grep -q aarch64-apple-darwin || rustup target add aarch64-apple-darwin
 
 # Detach a leftover image from a failed earlier run ("리소스 사용 중").
@@ -47,9 +47,11 @@ CI=true npm run tauri build -- --target $TARGET --bundles dmg
 MNT=$(mktemp -d)
 hdiutil attach "$DMG" -readonly -nobrowse -mountpoint "$MNT" >/dev/null
 trap 'hdiutil detach "$MNT" >/dev/null 2>&1 || true' EXIT
-lipo -archs "$MNT/Mirror.app/Contents/MacOS/mirror"
-codesign --verify --deep --strict "$MNT/Mirror.app" && echo "signature ok"
-codesign -d --entitlements - "$MNT/Mirror.app" 2>/dev/null | grep -q device.camera && echo "camera entitlement ok"
+lipo -archs "$MNT/Mirror Therapy.app/Contents/MacOS/mirror"
+codesign --verify --deep --strict "$MNT/Mirror Therapy.app" && echo "signature ok"
+codesign -d --entitlements - "$MNT/Mirror Therapy.app" 2>/dev/null | grep -q device.camera && echo "camera entitlement ok"
+codesign -d --entitlements - "$MNT/Mirror Therapy.app" 2>/dev/null | grep -q app-sandbox && echo "sandbox entitlement ok"
+scripts/check-private-api.sh "$MNT/Mirror Therapy.app/Contents/MacOS/mirror"
 hdiutil detach "$MNT" >/dev/null; trap - EXIT
 
 if [[ -z $RELEASE_DIR ]]; then
