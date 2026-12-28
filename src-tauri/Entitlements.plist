@@ -8,5 +8,9 @@
     <!-- Hardened Runtime and App Sandbox block camera access unless this is declared. -->
     <key>com.apple.security.device.camera</key>
     <true/>
+    <!-- WebKit's helper processes crash in a loop inside the sandbox without this, so no page loads
+         (not even the bundled one). The app itself makes no network requests. -->
+    <key>com.apple.security.network.client</key>
+    <true/>
 </dict>
 </plist>

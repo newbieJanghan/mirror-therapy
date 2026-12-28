@@ -48,9 +48,14 @@ MNT=$(mktemp -d)
 hdiutil attach "$DMG" -readonly -nobrowse -mountpoint "$MNT" >/dev/null
 trap 'hdiutil detach "$MNT" >/dev/null 2>&1 || true' EXIT
 lipo -archs "$MNT/Mirror Therapy.app/Contents/MacOS/mirror"
-codesign --verify --deep --strict "$MNT/Mirror Therapy.app" && echo "signature ok"
-codesign -d --entitlements - "$MNT/Mirror Therapy.app" 2>/dev/null | grep -q device.camera && echo "camera entitlement ok"
-codesign -d --entitlements - "$MNT/Mirror Therapy.app" 2>/dev/null | grep -q app-sandbox && echo "sandbox entitlement ok"
+codesign --verify --deep --strict "$MNT/Mirror Therapy.app"
+echo "signature ok"
+ENTITLEMENTS=$(codesign -d --entitlements - "$MNT/Mirror Therapy.app" 2>/dev/null)
+# network.client: without it WebKit crash-loops in the sandbox and the app shows nothing.
+for key in app-sandbox device.camera network.client; do
+  [[ $ENTITLEMENTS == *"com.apple.security.$key"* ]] || { echo "missing entitlement: $key" >&2; exit 1; }
+  echo "$key entitlement ok"
+done
 scripts/check-private-api.sh "$MNT/Mirror Therapy.app/Contents/MacOS/mirror"
 hdiutil detach "$MNT" >/dev/null; trap - EXIT
 
