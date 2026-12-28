@@ -36,6 +36,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd src-tauri/target/universal-apple-darwin/release/bundle/dmg
+          # GitHub rewrites spaces in asset names, which would not match SHA256SUMS.txt
+          for f in ./*.dmg; do mv "$f" "${f// /-}"; done
           shasum -a 256 ./*.dmg > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" ./*.dmg SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes \
