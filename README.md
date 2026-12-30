@@ -1,46 +1,142 @@
-# Mirror Therapy (거울치료)
+<p align="center"><img src=".github/assets/icon.png" width="112" alt="Mirror Therapy icon"></p>
 
-A tiny menu-bar / tray app that pops up a webcam "mirror" at random moments so you notice and fix your posture.
+<h1 align="center">Mirror Therapy</h1>
 
-- Appears at a random interval (default 15–45 min) for a few seconds, then disappears. The camera is off the rest of the time.
-- A dashed head-and-shoulders guide shows where to sit.
-- Close it by hovering or clicking. Drag it to remember a spot (per monitor), or let it pick a random spot on the monitor with your mouse.
-- Shows over full-screen apps without stealing keyboard focus.
+<p align="center">A small Mac menu bar app that shows you a mirror at random moments,<br>so you notice how you are sitting and fix it.</p>
 
-- Video is only shown on screen. It is never recorded, saved or sent anywhere.
+<p align="center">
+  <a href="https://github.com/newbieJanghan/mirror-therapy/releases/latest"><b>Download for macOS</b></a> ·
+  <a href="README.ko.md">한국어</a>
+</p>
 
-Tray menu: **Trigger Now**, **Pause / Resume**, **Settings…**, **Quit**.
+<p align="center"><img src=".github/assets/hero.png" width="720" alt="Illustration: a small mirror with a dashed head-and-shoulders guide floating over a document window"></p>
 
-## Install (macOS)
+- **Shows up unannounced.** Every 15–45 minutes by default, for 5–8 seconds.
+- **Has a posture guide.** Line your head and shoulders up with the dashed outline.
+- **Stays out of your way.** It doesn't take keyboard focus, so you can keep typing. It also appears over full-screen apps.
+- **Keeps the camera off** until the mirror is about to appear.
+- **Is free and open source.** No account, no ads.
 
-Requires macOS 13 (Ventura) or later.
+## Install
 
-Download the `.dmg` from [Releases](https://github.com/newbieJanghan/mirror-therapy/releases). It is a universal build (Intel + Apple Silicon), ad-hoc signed but not notarized.
+Requires macOS 13 (Ventura) or later, on an Intel or Apple Silicon Mac. There is no Windows version yet.
 
-1. Open the `.dmg` and drag `Mirror Therapy.app` into `/Applications`.
-2. macOS blocks the first launch ("unidentified developer"). On macOS 14 or earlier, right-click the app → **Open** → **Open**. On macOS 15+, try to open it once, then go to System Settings → Privacy & Security → **Open Anyway**. Or run:
-   ```sh
-   xattr -dr com.apple.quarantine "/Applications/Mirror Therapy.app"
-   ```
-3. Allow camera access when asked (System Settings → Privacy & Security → Camera).
+1. Download the `.dmg` from the [latest release](https://github.com/newbieJanghan/mirror-therapy/releases/latest).
+2. Open it and drag **Mirror Therapy** into **Applications**.
+3. Open the app. macOS blocks it the first time; see below.
+4. Allow camera access when asked.
 
-## Development
+### Why macOS shows a warning
+
+Apple checks ("notarizes") apps from members of its paid developer program. This app isn't notarized yet, so macOS can't confirm who made it and blocks the first launch. You only need to allow it once per download.
+
+**macOS 15 or later**
+
+1. Open the app, then close the warning.
+2. Go to **System Settings → Privacy & Security** and scroll down to the message about Mirror Therapy.
+3. Click **Open Anyway** and confirm.
+
+**macOS 13 and 14**
+
+Right-click the app in Applications, choose **Open**, then click **Open** again.
+
+<details>
+<summary>If that doesn't work: Terminal</summary>
+
+This removes the "downloaded from the internet" mark from this app only, which skips the macOS check for it:
 
 ```sh
-npm install
-npm run tauri dev      # run
-scripts/release.sh     # universal dmg (src-tauri/target/universal-apple-darwin/release/bundle/dmg/), copied to the release folder
+xattr -dr com.apple.quarantine "/Applications/Mirror Therapy.app"
 ```
 
-Build and distribution options (universal build, signing, GitHub Releases): see [docs/distribution.md](docs/distribution.md).
+</details>
 
-To change the app icon, replace `src-tauri/icons/source/app-icon.png` (1024×1024) and run:
+### Check your download (optional)
+
+You don't have to take the `.dmg` on trust:
+
+- **Is the file intact?** Download `SHA256SUMS.txt` from the same release into the same folder. This command should print `OK`:
+
+  ```sh
+  cd ~/Downloads && shasum -a 256 -c SHA256SUMS.txt
+  ```
+
+- **Where was it built?** GitHub's servers build releases from this repository. The [build logs](https://github.com/newbieJanghan/mirror-therapy/actions/workflows/release.yml) and the [build script](.github/workflows/release.yml) are public.
+- **Prefer your own build?** See [Build from source](#build-from-source).
+
+## Use
+
+The settings window opens the first time you start the app. After that, look for the mirror icon in the menu bar. There is no Dock icon.
+
+| Menu | What it does |
+|---|---|
+| **Trigger Now** | Shows the mirror right away |
+| **Pause / Resume** | Stops or restarts the random popups |
+| **Settings…** | Opens the settings |
+| **Quit** | Closes the app |
+
+Move the mouse over the mirror or click it to close it early. Drag it to choose a fixed spot; each monitor remembers its own.
+
+<img src=".github/assets/settings-en.png" width="320" alt="Settings: language, popup interval, display duration, mirror shape, display, position, size, posture guide, hover to dismiss">
+
+To start it with your Mac, add it in **System Settings → General → Login Items**.
+
+## Privacy
+
+- The camera turns on just before the mirror appears and turns off when it closes. The Mac's camera light shows you when it is on.
+- Video is only shown on your screen. The app never records, saves or sends it, and it doesn't use the microphone.
+- The app has no analytics and makes no network requests.
+- Settings are stored only on your Mac.
+
+The app runs in Apple's App Sandbox with two permissions, listed in [`Entitlements.plist`](src-tauri/Entitlements.plist):
+
+| Permission | Why |
+|---|---|
+| Camera | To show the mirror |
+| Outgoing network connections | WebKit, the macOS component that draws the app's windows, crashes in the sandbox without it. The app itself doesn't connect to anything. |
+
+## Troubleshooting
+
+<details>
+<summary>The mirror doesn't appear, or I denied camera access</summary>
+
+Turn on Mirror Therapy in **System Settings → Privacy & Security → Camera**, then quit and reopen the app. If it isn't in the list, run this and choose **Trigger Now** to be asked again:
 
 ```sh
-npm run tauri icon src-tauri/icons/source/app-icon.png
+tccutil reset Camera com.mirror.posture
 ```
 
-The macOS menu-bar icon is `src-tauri/icons/tray.png` (black on transparent, used as a template image).
+</details>
+
+<details>
+<summary>I can't find the menu bar icon</summary>
+
+On a MacBook with a notch, icons can be hidden when the menu bar is full. Quit another menu bar app to make room.
+
+</details>
+
+<details>
+<summary>How do I uninstall it?</summary>
+
+Choose **Quit** from the menu and move the app from Applications to the Trash. To remove your settings too, delete the `com.mirror.posture` folder in `~/Library/Containers` (it may be shown as Mirror Therapy).
+
+</details>
+
+Something else? [Open an issue](https://github.com/newbieJanghan/mirror-therapy/issues/new/choose), in English or Korean.
+
+## Build from source
+
+You need [Node.js](https://nodejs.org) 22, [Rust](https://rustup.rs) and the Xcode Command Line Tools (`xcode-select --install`).
+
+```sh
+git clone https://github.com/newbieJanghan/mirror-therapy.git
+cd mirror-therapy
+npm ci
+npm run tauri dev      # run it
+npm run tauri build    # build the .app and .dmg into src-tauri/target/release/bundle
+```
+
+Built with [Tauri](https://tauri.app), React and TypeScript.
 
 ## License
 

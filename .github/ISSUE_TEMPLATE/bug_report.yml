@@ -1,0 +1,44 @@
+name: Bug report / 버그 신고
+description: Something doesn't work as expected / 앱이 제대로 동작하지 않을 때
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Please hide your face and personal details in screenshots.
+        이 페이지는 공개됩니다. 스크린샷에서 얼굴과 개인정보를 가려 주세요.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened, and what did you expect? / 어떤 문제가 있었고, 어떻게 동작해야 하나요?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 재현 방법
+  - type: input
+    id: version
+    attributes:
+      label: App version / 앱 버전
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version / macOS 버전
+      placeholder: "15.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: chip
+    attributes:
+      label: Mac
+      options: [Apple Silicon (M1 or later), Intel]
+    validations:
+      required: true
+  - type: input
+    id: displays
+    attributes:
+      label: Monitors, if relevant / 모니터 구성 (관련 있을 때)
