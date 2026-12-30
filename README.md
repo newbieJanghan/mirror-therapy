@@ -9,7 +9,7 @@
   <a href="README.ko.md">한국어</a>
 </p>
 
-<p align="center"><img src=".github/assets/hero.png" width="720" alt="Illustration: a small mirror with a dashed head-and-shoulders guide floating over a document window"></p>
+<p align="center"><img src=".github/assets/hero.png" width="100%" alt="Screenshot: a round mirror with a dashed head-and-shoulders guide floating over a code editor; the face is covered with a smiley sticker"></p>
 
 - **Shows up unannounced.** Every 15–45 minutes by default, for 5–8 seconds.
 - **Has a posture guide.** Line your head and shoulders up with the dashed outline.
@@ -66,7 +66,7 @@ You don't have to take the `.dmg` on trust:
 
 ## Use
 
-The settings window opens the first time you start the app. After that, look for the mirror icon in the menu bar. There is no Dock icon.
+The settings window opens when you start the app. Close it and the app keeps running: look for the mirror icon in the menu bar. There is no Dock icon.
 
 | Menu | What it does |
 |---|---|
@@ -79,7 +79,7 @@ Move the mouse over the mirror or click it to close it early. Drag it to choose 
 
 <img src=".github/assets/settings-en.png" width="320" alt="Settings: language, popup interval, display duration, mirror shape, display, position, size, posture guide, hover to dismiss">
 
-To start it with your Mac, add it in **System Settings → General → Login Items**.
+To start it with your Mac, add it in **System Settings → General → Login Items**. The settings window stays closed when it starts this way.
 
 ## Privacy
 
@@ -111,14 +111,14 @@ tccutil reset Camera com.mirror.posture
 <details>
 <summary>I can't find the menu bar icon</summary>
 
-On a MacBook with a notch, icons can be hidden when the menu bar is full. Quit another menu bar app to make room.
+On a MacBook with a notch, icons can be hidden when the menu bar is full. Quit another menu bar app to make room. In version 1.0.1 or later, you can also open the app again from Applications to show its settings.
 
 </details>
 
 <details>
 <summary>How do I uninstall it?</summary>
 
-Choose **Quit** from the menu and move the app from Applications to the Trash. To remove your settings too, delete the `com.mirror.posture` folder in `~/Library/Containers` (it may be shown as Mirror Therapy).
+Choose **Quit** from the menu and move the app from Applications to the Trash. macOS keeps your settings in case you reinstall. To remove them too, delete the `com.mirror.posture` folder in `~/Library/Containers` (it may be shown as Mirror Therapy).
 
 </details>
 

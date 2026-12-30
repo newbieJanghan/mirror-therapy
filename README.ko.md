@@ -9,7 +9,7 @@
   <a href="README.md">English</a>
 </p>
 
-<p align="center"><img src=".github/assets/hero.png" width="720" alt="예시 그림: 문서 창 위에 머리와 어깨 점선 가이드가 있는 작은 거울이 떠 있는 모습"></p>
+<p align="center"><img src=".github/assets/hero.png" width="100%" alt="실제 화면: 코드 편집기 위에 머리와 어깨 점선 가이드가 있는 둥근 거울이 떠 있는 모습. 얼굴은 스티커로 가렸습니다"></p>
 
 - **예고 없이 나타납니다.** 기본 설정에서는 15–45분마다 5–8초 동안 표시됩니다.
 - **자세 가이드가 있습니다.** 점선에 머리와 어깨를 맞춰 보세요.
@@ -66,7 +66,7 @@ xattr -dr com.apple.quarantine "/Applications/Mirror Therapy.app"
 
 ## 사용법
 
-앱을 처음 실행하면 설정 창이 열립니다. 그다음부터는 메뉴 막대의 거울 아이콘을 누르세요. Dock에는 아이콘이 나타나지 않습니다.
+앱을 실행하면 설정 창이 열립니다. 창을 닫아도 앱은 계속 실행되며, 메뉴 막대의 거울 아이콘에서 조작할 수 있습니다. Dock에는 아이콘이 나타나지 않습니다.
 
 | 메뉴 | 기능 |
 |---|---|
@@ -79,7 +79,7 @@ xattr -dr com.apple.quarantine "/Applications/Mirror Therapy.app"
 
 <img src=".github/assets/settings-ko.png" width="320" alt="설정 화면: 언어, 표시 간격, 표시 시간, 거울 모양, 모니터, 위치, 크기, 자세 가이드, 마우스를 올리면 닫기">
 
-Mac을 켤 때 함께 실행하려면 **시스템 설정 → 일반 → 로그인 항목**에 앱을 추가하세요.
+Mac을 켤 때 함께 실행하려면 **시스템 설정 → 일반 → 로그인 항목**에 앱을 추가하세요. 이렇게 자동으로 실행될 때는 설정 창이 뜨지 않습니다.
 
 ## 개인정보
 
@@ -111,14 +111,14 @@ tccutil reset Camera com.mirror.posture
 <details>
 <summary>메뉴 막대에 아이콘이 보이지 않아요</summary>
 
-노치가 있는 MacBook에서는 메뉴 막대가 가득 차면 아이콘이 가려질 수 있습니다. 다른 메뉴 막대 앱을 종료해 자리를 만들어 보세요.
+노치가 있는 MacBook에서는 메뉴 막대가 가득 차면 아이콘이 가려질 수 있습니다. 다른 메뉴 막대 앱을 종료해 자리를 만들어 보세요. 1.0.1 이상에서는 응용 프로그램 폴더에서 앱을 다시 열어 설정 창을 띄울 수도 있습니다.
 
 </details>
 
 <details>
 <summary>앱을 삭제하고 싶어요</summary>
 
-메뉴에서 **종료**를 누르고, 응용 프로그램 폴더의 앱을 휴지통으로 옮기세요. 설정까지 지우려면 `~/Library/Containers`에서 `com.mirror.posture` 폴더를 삭제하세요. Finder에서는 앱 이름으로 보일 수 있습니다.
+메뉴에서 **종료**를 누르고, 응용 프로그램 폴더의 앱을 휴지통으로 옮기세요. macOS는 재설치에 대비해 설정을 남겨 둡니다. 설정까지 지우려면 `~/Library/Containers`에서 `com.mirror.posture` 폴더를 삭제하세요. Finder에서는 앱 이름으로 보일 수 있습니다.
 
 </details>
 
