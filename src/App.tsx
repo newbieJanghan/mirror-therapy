@@ -11,9 +11,7 @@ import {
   MAX_SIZE,
   MIN_SIZE,
   SETTINGS_CHANGED_EVENT,
-  isFirstRun,
   loadSettings,
-  markWelcomed,
   saveSettings,
   sanitize,
   type Settings,
@@ -155,12 +153,9 @@ export function SettingsView() {
     void getCurrentWindow().setTitle(t.settingsTitle);
   }, [form.language, t.settingsTitle]);
 
-  // First launch: a menu bar app shows nothing by itself, so open the settings once.
+  // Rust shows this window now, unless the app was started at login.
   useEffect(() => {
-    if (!isFirstRun()) return;
-    invoke("open_settings")
-      .then(markWelcomed)
-      .catch((err) => console.error("[settings] opening on first launch failed:", err));
+    invoke("settings_ready").catch((err) => console.error("[settings] opening failed:", err));
   }, []);
 
   useEffect(() => {

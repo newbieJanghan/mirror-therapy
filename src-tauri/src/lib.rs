@@ -320,15 +320,39 @@ fn show_settings(app: &AppHandle) {
     }
 }
 
-/// Called by the settings page on the first launch, once it has rendered.
+/// macOS started the app as a login item (read once in setup, see `opened_as_login_item`).
+struct OpenedAtLogin(bool);
+
+/// Whether the event that launched the app says it was opened as a login item.
+/// Only valid while the app is launching, i.e. in setup.
+#[cfg(target_os = "macos")]
+fn opened_as_login_item() -> bool {
+    use objc2_foundation::NSAppleEventManager;
+    const PROP_DATA: u32 = u32::from_be_bytes(*b"prdt"); // keyAEPropData
+    const LOGIN_ITEM: u32 = u32::from_be_bytes(*b"lgit"); // keyAELaunchedAsLogInItem
+    NSAppleEventManager::sharedAppleEventManager()
+        .currentAppleEvent()
+        .and_then(|event| event.paramDescriptorForKeyword(PROP_DATA))
+        .is_some_and(|data| data.enumCodeValue() == LOGIN_ITEM)
+}
+
+/// Called by the settings page once it has rendered. A menu bar app shows nothing when it is
+/// opened, so show the settings, except when it starts by itself at login.
 #[tauri::command]
-fn open_settings(app: AppHandle) {
-    show_settings(&app);
+fn settings_ready(app: AppHandle, opened_at_login: State<'_, OpenedAtLogin>) {
+    if !opened_at_login.0 {
+        show_settings(&app);
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let scheduler = Arc::new(Scheduler::new());
+
+    #[cfg(target_os = "macos")]
+    let opened_at_login = opened_as_login_item;
+    #[cfg(not(target_os = "macos"))]
+    let opened_at_login = || false;
 
     tauri::Builder::default()
         .manage(scheduler.clone())
@@ -339,7 +363,7 @@ pub fn run() {
             reveal_mirror,
             set_mirror_focusable,
             set_language,
-            open_settings
+            settings_ready
         ])
         // Closing any window hides it instead of quitting the tray app.
         .on_window_event(|window, event| {
@@ -349,6 +373,8 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            app.manage(OpenedAtLogin(opened_at_login()));
+
             #[cfg(target_os = "macos")]
             {
                 app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -417,6 +443,13 @@ pub fn run() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, _event| {
+            // Opened again (Finder, Spotlight) while already running.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                show_settings(_app);
+            }
+        });
 }

@@ -48,7 +48,6 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export const SETTINGS_CHANGED_EVENT = "settings-changed";
 const STORAGE_KEY = "mirror.settings.v1";
-const WELCOMED_KEY = "mirror.welcomed.v1";
 
 const clamp = (n: number, lo: number, hi: number) =>
   Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : lo;
@@ -88,12 +87,6 @@ export function saveSettings(s: Settings): Settings {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
   return clean;
 }
-
-/** Never launched before: settings were neither shown automatically nor saved. */
-export const isFirstRun = () =>
-  localStorage.getItem(WELCOMED_KEY) === null && localStorage.getItem(STORAGE_KEY) === null;
-
-export const markWelcomed = () => localStorage.setItem(WELCOMED_KEY, "1");
 
 export const randomBetween = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
 
